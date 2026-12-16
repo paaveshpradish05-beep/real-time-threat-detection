@@ -36,3 +36,32 @@ Then open http://localhost:5000
 ```
 LOG_FILE=/var/log/auth.log python app.py
 ```
+## Running on a Linux server
+Tested on a live Linux server, where the detector monitors real SSH login attempts from the `/var/log/auth.log` file. No simulator is needed in this mode.
+
+**Setup**
+```
+git clone https://github.com/paaveshpradish05-beep/real-time-threat-detection
+cd real-time-threat-detection
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+sudo usermod -aG adm $USER      # allows reading the log (log out and in once)
+```
+
+**Run**
+```
+LOG_FILE=/var/log/auth.log python app.py
+```
+
+**View the dashboard securely**
+The dashboard listens on localhost only and has no login, so access it through an SSH tunnel from your own computer instead of opening the port:
+```
+ssh -L 5000:localhost:5000 youruser@SERVER-IP
+```
+Then open http://localhost:5000
+
+**Notes**
+- Handles both password-based and key-only SSH log formats, including IPv6 addresses.
+- Known-bad IPs are loaded from `blocklist.txt` (one address per line).
+- Countries are looked up for public IPs; internal addresses
