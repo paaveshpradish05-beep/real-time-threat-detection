@@ -1,5 +1,5 @@
 """Real-Time Threat Detection System: log collector + detector + dashboard."""
-import re, os, time, threading, sqlite3, json
+import re, os, time, threading, sqlite3, json, ipaddress, urllib.request
 from collections import defaultdict, deque
 from datetime import datetime
 from flask import Flask, jsonify, render_template_string
@@ -49,6 +49,31 @@ def save_progress(offset):
     with db_lock:
         db.execute("INSERT OR REPLACE INTO meta VALUES ('progress', ?)", (data,))
         db.commit()
+
+# Country lookup: the three simulated attacker IPs use reserved/test addresses that no
+# geolocation service knows, so they get fixed demo countries. Real IPs use a free API.
+GEO_DEMO = {"203.0.113.45": "Russia", "198.51.100.77": "China", "185.220.101.9": "Germany"}
+geo_cache = {}
+
+def _lookup(ip):
+    try:
+        with urllib.request.urlopen(f"http://ip-api.com/json/{ip}?fields=status,country", timeout=3) as r:
+            geo_cache[ip] = json.load(r).get("country") or "Unknown"
+    except Exception:
+        geo_cache[ip] = "Unknown"
+
+def geo(ip):
+    """Return the country for an IP without ever blocking the dashboard."""
+    if ip in geo_cache:
+        return geo_cache[ip]
+    if ip in GEO_DEMO:
+        geo_cache[ip] = GEO_DEMO[ip]
+    elif ipaddress.ip_address(ip).is_private:
+        geo_cache[ip] = "Local network"
+    else:
+        geo_cache[ip] = ""        # placeholder so we start only one lookup per IP
+        threading.Thread(target=_lookup, args=(ip,), daemon=True).start()
+    return geo_cache[ip]
 
 def short(ts):
     """Show only the time for today's alerts, the date too for older ones."""
@@ -115,9 +140,9 @@ app = Flask(__name__)
 def data():
     top = sorted(state["ips"].items(), key=lambda x: -x[1])[:6]
     return jsonify(stats=state["stats"], total=state["total"],
-                   alerts=[dict(a, time=short(a["time"])) for a in list(state["alerts"])[:20]],
+                   alerts=[dict(a, time=short(a["time"]), country=geo(a["ip"])) for a in list(state["alerts"])[:20]],
                    events=list(state["events"])[:12],
-                   top=[{"ip": i, "count": c, "flagged": i in flagged} for i, c in top])
+                   top=[{"ip": i, "count": c, "flagged": i in flagged, "country": geo(i)} for i, c in top])
 
 PAGE = """<!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1"><title>Threat Monitor</title>
@@ -144,9 +169,9 @@ h2{font-size:15px;margin:0 0 10px}.nums{display:flex;gap:24px}.nums b{font-size:
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 async function tick(){try{const d=await (await fetch('/api/data')).json();
 nsucc.textContent=d.stats.success;nfail.textContent=d.stats.failed;nalert.textContent=d.total;
-alertlist.innerHTML=d.alerts.map(x=>`<div class=row><span class="sev ${x.severity}">${x.severity}</span><span class=t>${x.time}</span><span><b>${esc(x.type)}</b> from <span class=ip>${esc(x.ip)}</span><br><span class=t>${esc(x.detail)}</span></span></div>`).join('')||'<span class=empty>No threats detected yet.</span>';
+alertlist.innerHTML=d.alerts.map(x=>`<div class=row><span class="sev ${x.severity}">${x.severity}</span><span class=t>${x.time}</span><span><b>${esc(x.type)}</b> from <span class=ip>${esc(x.ip)}</span>${x.country?' ('+esc(x.country)+')':''}<br><span class=t>${esc(x.detail)}</span></span></div>`).join('')||'<span class=empty>No threats detected yet.</span>';
 eventlist.innerHTML=d.events.map(x=>`<div class=row><span class="${x.ok?'ok':'bad'}">${x.ok?'Success':'Failed'}</span><span>${esc(x.user)}</span><span class="ip t">${esc(x.ip)}</span></div>`).join('')||'<span class=empty>Waiting for log entries.</span>';
-toplist.innerHTML=d.top.map(x=>`<div class=row><span class=ip>${esc(x.ip)}</span><span class=t>${x.count} failures</span><span class="${x.flagged?'bad':'ok'}">${x.flagged?'suspicious':'normal'}</span></div>`).join('')||'<span class=empty>No failed logins yet.</span>';
+toplist.innerHTML=d.top.map(x=>`<div class=row><span class=ip>${esc(x.ip)}</span><span class=t>${x.country?esc(x.country)+', ':''}${x.count} failures</span><span class="${x.flagged?'bad':'ok'}">${x.flagged?'suspicious':'normal'}</span></div>`).join('')||'<span class=empty>No failed logins yet.</span>';
 }catch(e){console.error(e)}}
 tick();setInterval(tick,2000);
 </script></body></html>"""
