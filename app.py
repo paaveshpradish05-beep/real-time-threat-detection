@@ -1,5 +1,5 @@
 """Real-Time Threat Detection System: log collector + detector + dashboard."""
-import re, os, time, threading, sqlite3, json, ipaddress, urllib.request
+import re, os, time, threading, sqlite3, json, ipaddress, urllib.request, urllib.parse
 from collections import defaultdict, deque
 from datetime import datetime
 from flask import Flask, jsonify, render_template_string
@@ -75,6 +75,26 @@ def geo(ip):
         threading.Thread(target=_lookup, args=(ip,), daemon=True).start()
     return geo_cache[ip]
 
+# Phone alerts via Telegram. Secrets come from environment variables, never from the code.
+TG_TOKEN = os.environ.get("TELEGRAM_TOKEN")
+TG_CHAT = os.environ.get("TELEGRAM_CHAT_ID")
+TG_API = os.environ.get("TELEGRAM_API", "https://api.telegram.org")
+NOTIFY_LEVELS = {"critical", "high"}
+
+def _send(text):
+    try:
+        data = urllib.parse.urlencode({"chat_id": TG_CHAT, "text": text}).encode()
+        urllib.request.urlopen(f"{TG_API}/bot{TG_TOKEN}/sendMessage", data=data, timeout=5).read()
+    except Exception as e:
+        print("Telegram alert failed:", e)
+
+def notify(severity, kind, ip, detail):
+    if not (TG_TOKEN and TG_CHAT) or severity not in NOTIFY_LEVELS:
+        return
+    country = geo(ip)
+    text = f"[{severity.upper()}] {kind}\nIP: {ip}" + (f" ({country})" if country else "") + f"\n{detail}"
+    threading.Thread(target=_send, args=(text,), daemon=True).start()   # never block detection
+
 def short(ts):
     """Show only the time for today's alerts, the date too for older ones."""
     return ts[11:] if ts[:10] == datetime.now().strftime("%Y-%m-%d") else ts[5:16]
@@ -94,6 +114,7 @@ def alert(severity, kind, ip, detail):
         db.execute("INSERT INTO alerts (ts, severity, type, ip, detail) VALUES (?,?,?,?,?)",
                    (ts, severity, kind, ip, detail))
         db.commit()
+    notify(severity, kind, ip, detail)
 
 def analyze(line):
     m = OK.search(line)
@@ -182,4 +203,5 @@ def index():
 
 if __name__ == "__main__":
     threading.Thread(target=tail, daemon=True).start()
+    print("Telegram alerts:", "ON" if (TG_TOKEN and TG_CHAT) else "off (set TELEGRAM_TOKEN and TELEGRAM_CHAT_ID to enable)")
     app.run(port=5000)
