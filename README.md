@@ -2,7 +2,7 @@
 
 ![Dashboard](screenshots/dashboard.png)
 ![Alerts](screenshots/dashboard1.png)
-![Telegram alert](screenshots/telegram-screenchots.png)
+![telegram alert](<screenshots/telegram screenshot.png>)
 
 A Python tool that reads SSH login logs in real time, detects brute-force attacks and suspicious IP addresses, raises severity-rated alerts, and shows them on a live web dashboard.
 
