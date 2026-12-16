@@ -5,6 +5,11 @@
 
 Reads SSH login logs live, detects brute-force attacks and suspicious IPs, raises alerts, and shows them on a web dashboard.
 
+What it does: one sentence, for example "Detects brute-force attacks from SSH login logs in real time and shows alerts on a live dashboard."
+Detection rules: the three rules (5 failed logins in 60 seconds, 5 different usernames in 60 seconds, blocklisted IP).
+Tech stack: Python, Flask, SQLite, regex.
+How to run it: the commands from our steps (pip install -r requirements.txt, python generate_logs.py, python app.py).
+
 ## Run
     pip install -r requirements.txt
     python generate_logs.py     # terminal 1: simulated login traffic
