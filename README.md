@@ -2,6 +2,7 @@
 
 ![Dashboard](screenshots/dashboard.png)
 ![Alerts](screenshots/dashboard1.png)
+![Telegram alert](screenshots/telegram-screenchots.png)
 
 A Python tool that reads SSH login logs in real time, detects brute-force attacks and suspicious IP addresses, raises severity-rated alerts, and shows them on a live web dashboard.
 
@@ -13,6 +14,7 @@ A Python tool that reads SSH login logs in real time, detects brute-force attack
 - Generates alerts with critical, high and medium severity
 - Live dashboard that refreshes every 2 seconds
 - Stores alerts in SQLite, so history survives restarts
+- Sends Telegram notifications for critical and high-severity alerts
 
 ## Detection rules
 | Rule | Trigger | Severity |
