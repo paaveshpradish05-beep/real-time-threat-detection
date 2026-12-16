@@ -1,0 +1,5 @@
+venv/
+.venv/
+__pycache__/
+auth.log
+threats.db
